@@ -24,3 +24,7 @@ Thumbs.db
 
 # Test & coverage
 coverage/
+
+# Docs
+Blueprint.*
+PHASE_*
