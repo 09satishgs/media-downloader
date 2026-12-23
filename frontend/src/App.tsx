@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, Link2, Search } from 'lucide-react';
+import { Activity, History, Link2, Search } from 'lucide-react';
 import { TransfersDrawer } from './components/TransfersDrawer';
 import { Badge } from './components/ui/Badge';
 import { Button } from './components/ui/Button';
 import { ToastContainer, ToastItem, ToastType } from './components/ui/Toast';
 import { DirectDownloadPage } from './pages/DirectDownloadPage';
+import { HistoryPage } from './pages/HistoryPage';
 import { SearchPage } from './pages/SearchPage';
 import { api } from './services/api';
 import { HealthResponse } from './types';
 
-type PageTab = 'search' | 'direct';
+type PageTab = 'search' | 'direct' | 'history';
 
 export const App: React.FC = () => {
   const [activePage, setActivePage] = useState<PageTab>('search');
@@ -79,6 +80,18 @@ export const App: React.FC = () => {
                 <Link2 className="h-3.5 w-3.5" />
                 Direct
               </button>
+              <button
+                type="button"
+                onClick={() => setActivePage('history')}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded transition-colors cursor-pointer ${
+                  activePage === 'history'
+                    ? 'bg-white text-bg-black'
+                    : 'text-white hover:bg-gray-hover'
+                }`}
+              >
+                <History className="h-3.5 w-3.5" />
+                History
+              </button>
             </nav>
           </div>
 
@@ -116,8 +129,10 @@ export const App: React.FC = () => {
       <main className="flex-1 w-full p-3">
         {activePage === 'search' ? (
           <SearchPage onNotify={notify} onJobSubmitted={() => setDrawerOpen(true)} />
-        ) : (
+        ) : activePage === 'direct' ? (
           <DirectDownloadPage onNotify={notify} onJobSubmitted={() => setDrawerOpen(true)} />
+        ) : (
+          <HistoryPage onNotify={notify} onJobSubmitted={() => setDrawerOpen(true)} />
         )}
       </main>
 

@@ -15,6 +15,7 @@ export interface ProwlarrIndexer {
 
 export interface ProwlarrSearchResult {
   id: string;
+  guid: string | null;
   title: string;
   sizeBytes: number;
   seeders: number;
@@ -27,6 +28,7 @@ export interface ProwlarrSearchResult {
   publishDate: string;
   categories: string[];
   fitsSeedrLimit: boolean;
+  raw: Record<string, unknown>;
 }
 
 export interface ProwlarrSearchOptions {
@@ -191,6 +193,7 @@ export class ProwlarrClient {
 
     return {
       id: String(item.guid ?? item.id ?? `result-${index}`),
+      guid: item.guid ? String(item.guid) : null,
       title: item.title ?? 'Untitled',
       sizeBytes,
       seeders: typeof item.seeders === 'number' ? item.seeders : 0,
@@ -203,6 +206,7 @@ export class ProwlarrClient {
       publishDate: item.publishDate ?? new Date(0).toISOString(),
       categories,
       fitsSeedrLimit: sizeBytes <= SEEDR_LIMIT_BYTES,
+      raw: item as Record<string, unknown>,
     };
   }
 

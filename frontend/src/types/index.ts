@@ -11,6 +11,7 @@ export interface ProwlarrIndexer {
 
 export interface ProwlarrSearchResult {
   id: string;
+  guid?: string | null;
   title: string;
   sizeBytes: number;
   seeders: number;
@@ -23,6 +24,12 @@ export interface ProwlarrSearchResult {
   publishDate: string;
   categories: string[];
   fitsSeedrLimit: boolean;
+  raw: Record<string, unknown>;
+}
+
+export interface ResolvedMagnetResponse {
+  magnetUri: string;
+  extractor: string;
 }
 
 export type DownloadStatus =
@@ -64,6 +71,7 @@ export interface ActiveDownloadJob {
 export interface TorrentJob {
   id: string;
   sourceType: 'magnet' | 'torrent_file';
+  magnetUri?: string | null;
   name: string;
   subpath: string;
   expectedSizeBytes: number | null;
@@ -79,6 +87,24 @@ export interface TorrentJob {
 export interface ActiveTransfersResponse {
   activeDownloads: ActiveDownloadJob[];
   torrents: TorrentJob[];
+}
+
+export interface HistoryItem {
+  id: string;
+  kind: 'torrent' | 'https';
+  name: string;
+  sourceType: 'magnet' | 'torrent_file' | 'https';
+  magnetUri?: string | null;
+  url?: string | null;
+  filename?: string | null;
+  subpath: string;
+  sizeBytes: number | null;
+  status: string;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt?: string;
+  archived: boolean;
+  archivedAt: string | null;
 }
 
 export interface HealthResponse {

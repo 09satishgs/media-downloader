@@ -19,6 +19,44 @@ export interface SubmitTorrentFileInput {
   subpath?: string;
 }
 
+export interface UpstreamDownloadJob {
+  id: string;
+  torrentId: string | null;
+  type: 'https' | 'torrent_file';
+  url: string;
+  filename: string | null;
+  subpath: string;
+  status: string;
+  totalBytes: number;
+  completedBytes: number;
+  progressPercent?: number;
+  downloadSpeedBytesPerSec: number;
+  activeConnections: number;
+  etaSeconds: number | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface UpstreamTorrentJob {
+  id: string;
+  sourceType: 'magnet' | 'torrent_file';
+  magnetUri?: string | null;
+  torrentFilename?: string | null;
+  torrentFileBase64?: string | null;
+  name: string;
+  subpath: string;
+  expectedSizeBytes: number | null;
+  resolvedSizeBytes: number | null;
+  status: string;
+  progressPercent: number;
+  seedrDownloadSpeedBytesPerSec: number;
+  localDownloadJobIds?: string[];
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type DownloadControlAction = 'pause' | 'resume' | 'cancel';
 
 export class DownloadManagerClient {
@@ -113,13 +151,42 @@ export class DownloadManagerClient {
     });
   }
 
-  public async getActiveDownloads(): Promise<unknown[]> {
-    return this.requestJson<unknown[]>('/downloads/active');
+  public async getActiveDownloads(): Promise<UpstreamDownloadJob[]> {
+    return this.requestJson<UpstreamDownloadJob[]>('/downloads/active');
   }
 
-  public async getTorrents(status?: string): Promise<unknown[]> {
-    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
-    return this.requestJson<unknown[]>(`/torrents${qs}`);
+  public async getDownloads(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<UpstreamDownloadJob[]> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params?.offset !== undefined) qs.set('offset', String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<UpstreamDownloadJob[]>(`/downloads${suffix}`);
+  }
+
+  public async getDownload(id: string): Promise<UpstreamDownloadJob> {
+    return this.requestJson<UpstreamDownloadJob>(`/downloads/${encodeURIComponent(id)}`);
+  }
+
+  public async getTorrents(params?: {
+    status?: string;
+    limit?: number;
+    offset?: number;
+  }): Promise<UpstreamTorrentJob[]> {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set('status', params.status);
+    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
+    if (params?.offset !== undefined) qs.set('offset', String(params.offset));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this.requestJson<UpstreamTorrentJob[]>(`/torrents${suffix}`);
+  }
+
+  public async getTorrent(id: string): Promise<UpstreamTorrentJob> {
+    return this.requestJson<UpstreamTorrentJob>(`/torrents/${encodeURIComponent(id)}`);
   }
 
   public async controlDownload(id: string, action: DownloadControlAction): Promise<unknown> {

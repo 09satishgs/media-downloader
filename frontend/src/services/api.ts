@@ -1,8 +1,10 @@
 import {
   ActiveTransfersResponse,
   HealthResponse,
+  HistoryItem,
   ProwlarrIndexer,
   ProwlarrSearchResult,
+  ResolvedMagnetResponse,
 } from '../types';
 
 const API_BASE = '/api';
@@ -56,6 +58,17 @@ export const api = {
   getTorrentFileUrl: (downloadUrl: string): string =>
     `${API_BASE}/prowlarr/torrent-file?url=${encodeURIComponent(downloadUrl)}`,
 
+  resolveMagnet: (item: ProwlarrSearchResult): Promise<ResolvedMagnetResponse> =>
+    requestJson<ResolvedMagnetResponse>('/prowlarr/resolve-magnet', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        indexer: item.indexer,
+        title: item.title,
+        raw: item.raw,
+      }),
+    }),
+
   submitHttpsDownload: (payload: {
     url: string;
     subpath?: string;
@@ -104,6 +117,30 @@ export const api = {
 
   getActiveTransfers: (): Promise<ActiveTransfersResponse> =>
     requestJson<ActiveTransfersResponse>('/transfers/active'),
+
+  getTransferHistory: (): Promise<HistoryItem[]> =>
+    requestJson<HistoryItem[]>('/transfers/history'),
+
+  archiveTransfer: (id: string, type?: 'torrent' | 'https'): Promise<{ id: string; archived: boolean }> =>
+    requestJson(`/transfers/${encodeURIComponent(id)}/archive`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(type ? { type } : {}),
+    }),
+
+  archiveBatch: (
+    statuses: Array<'completed' | 'failed' | 'cancelled'> = ['completed', 'failed'],
+  ): Promise<{ archivedCount: number; archivedIds: string[] }> =>
+    requestJson('/transfers/archive-batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ statuses }),
+    }),
+
+  retryTransfer: (id: string): Promise<unknown> =>
+    requestJson(`/transfers/${encodeURIComponent(id)}/retry`, {
+      method: 'POST',
+    }),
 
   controlTransfer: (
     id: string,

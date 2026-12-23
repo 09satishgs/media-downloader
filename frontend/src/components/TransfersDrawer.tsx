@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Archive,
+  CheckCheck,
   Pause,
   Play,
   RefreshCw,
@@ -32,6 +34,8 @@ const TORRENT_STATUS_BADGE: Record<TorrentStatus, { label: string; variant: Badg
   cancelled: { label: 'Cancelled', variant: 'neutral' },
 };
 
+const TERMINAL_STATUSES = new Set<string>(['completed', 'failed', 'cancelled']);
+
 function getTorrentBadge(status: TorrentStatus): { label: string; variant: BadgeVariant } {
   return TORRENT_STATUS_BADGE[status] ?? { label: status, variant: 'neutral' };
 }
@@ -45,9 +49,11 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
   const [downloads, setDownloads] = useState<ActiveDownloadJob[]>([]);
   const [torrents, setTorrents] = useState<TorrentJob[]>([]);
   const [loading, setLoading] = useState(false);
+  const [archivingBatch, setArchivingBatch] = useState(false);
   const [busyIds, setBusyIds] = useState<Record<string, boolean>>({});
+  const refreshTimerRef = useRef<number | null>(null);
 
-  const fetchSnapshot = async () => {
+  const fetchSnapshot = useCallback(async () => {
     setLoading(true);
     try {
       const data = await api.getActiveTransfers();
@@ -60,7 +66,15 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
     } finally {
       setLoading(false);
     }
-  };
+  }, [open, onNotify]);
+
+  const scheduleRefresh = useCallback(() => {
+    if (refreshTimerRef.current !== null) return;
+    refreshTimerRef.current = window.setTimeout(() => {
+      refreshTimerRef.current = null;
+      fetchSnapshot();
+    }, 250);
+  }, [fetchSnapshot]);
 
   useEffect(() => {
     fetchSnapshot();
@@ -85,16 +99,20 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
         const data = JSON.parse((e as MessageEvent).data) as Partial<ActiveDownloadJob> & {
           jobId: string;
         };
+        let found = false;
         setDownloads((prev) => {
           const idx = prev.findIndex((d) => d.id === data.jobId);
           if (idx === -1) {
-            fetchSnapshot();
             return prev;
           }
+          found = true;
           const updated = [...prev];
           updated[idx] = { ...updated[idx], ...data };
           return updated;
         });
+        if (!found) {
+          scheduleRefresh();
+        }
       } catch {
         // ignore
       }
@@ -107,16 +125,25 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
           status: ActiveDownloadJob['status'];
           errorMessage?: string | null;
         };
-        if (['completed', 'failed', 'cancelled'].includes(data.status)) {
+        if (TERMINAL_STATUSES.has(data.status)) {
           setDownloads((prev) => prev.filter((d) => d.id !== data.jobId));
+          scheduleRefresh();
         } else {
+          let found = false;
           setDownloads((prev) =>
-            prev.map((d) =>
-              d.id === data.jobId
-                ? { ...d, status: data.status, errorMessage: data.errorMessage ?? d.errorMessage }
-                : d,
-            ),
+            prev.map((d) => {
+              if (d.id !== data.jobId) return d;
+              found = true;
+              return {
+                ...d,
+                status: data.status,
+                errorMessage: data.errorMessage ?? d.errorMessage,
+              };
+            }),
           );
+          if (!found) {
+            scheduleRefresh();
+          }
         }
       } catch {
         // ignore
@@ -128,43 +155,74 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
         const data = JSON.parse((e as MessageEvent).data) as Partial<TorrentJob> & {
           torrentId: string;
         };
+        let found = false;
         setTorrents((prev) => {
           const idx = prev.findIndex((t) => t.id === data.torrentId);
           if (idx === -1) {
-            fetchSnapshot();
             return prev;
           }
+          found = true;
           const updated = [...prev];
           updated[idx] = { ...updated[idx], ...data };
           return updated;
         });
+        if (!found || data.status === 'downloading_to_local') {
+          scheduleRefresh();
+        }
       } catch {
         // ignore
       }
     });
 
     eventSource.addEventListener('torrent.status', () => {
-      fetchSnapshot();
+      scheduleRefresh();
     });
 
     return () => {
       eventSource.close();
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
+        refreshTimerRef.current = null;
+      }
     };
-  }, []);
+  }, [fetchSnapshot, scheduleRefresh]);
 
   useEffect(() => {
     if (open) {
       fetchSnapshot();
     }
-  }, [open]);
+  }, [open, fetchSnapshot]);
 
-  const activeTorrents = torrents.filter(
-    (t) => !['completed', 'failed', 'cancelled'].includes(t.status),
+  // Hide torrents from Queue once they have moved to Active Downloads (downloading_to_local with a local job)
+  const activeDownloadTorrentIds = useMemo(
+    () => new Set(downloads.map((d) => d.torrentId).filter((id): id is string => Boolean(id))),
+    [downloads],
   );
 
+  const visibleQueueTorrents = useMemo(
+    () =>
+      torrents.filter(
+        (t) => !(t.status === 'downloading_to_local' && activeDownloadTorrentIds.has(t.id)),
+      ),
+    [torrents, activeDownloadTorrentIds],
+  );
+
+  const activeQueueCount = useMemo(
+    () => visibleQueueTorrents.filter((t) => !TERMINAL_STATUSES.has(t.status)).length,
+    [visibleQueueTorrents],
+  );
+
+  const clearableCount = useMemo(
+    () =>
+      visibleQueueTorrents.filter((t) => t.status === 'completed' || t.status === 'failed').length,
+    [visibleQueueTorrents],
+  );
+
+  const totalActiveCount = downloads.length + activeQueueCount;
+
   useEffect(() => {
-    onActiveCountChange?.(downloads.length + activeTorrents.length);
-  }, [downloads.length, activeTorrents.length, onActiveCountChange]);
+    onActiveCountChange?.(totalActiveCount);
+  }, [totalActiveCount, onActiveCountChange]);
 
   const handleControl = async (
     id: string,
@@ -182,6 +240,37 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
     }
   };
 
+  const handleArchiveSingle = async (id: string) => {
+    setBusyIds((prev) => ({ ...prev, [id]: true }));
+    try {
+      await api.archiveTransfer(id, 'torrent');
+      setTorrents((prev) => prev.filter((t) => t.id !== id));
+      onNotify('success', 'Transfer archived');
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Failed to archive transfer');
+    } finally {
+      setBusyIds((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
+  const handleBatchClear = async () => {
+    setArchivingBatch(true);
+    try {
+      const res = await api.archiveBatch(['completed', 'failed']);
+      if (res.archivedCount > 0) {
+        const archivedSet = new Set(res.archivedIds);
+        setTorrents((prev) => prev.filter((t) => !archivedSet.has(t.id)));
+        onNotify('success', `Archived ${res.archivedCount} completed/failed transfer(s)`);
+      } else {
+        onNotify('info', 'No completed or failed transfers to archive');
+      }
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Failed to clear transfers');
+    } finally {
+      setArchivingBatch(false);
+    }
+  };
+
   if (!open) return null;
 
   return (
@@ -196,7 +285,7 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
           <div className="flex items-center gap-2">
             <Activity className="h-4 w-4 text-white" />
             <h2 className="text-sm font-semibold text-white">Active Transfers</h2>
-            <Badge variant="info">{downloads.length + activeTorrents.length} active</Badge>
+            <Badge variant="info">{totalActiveCount} active</Badge>
           </div>
           <div className="flex items-center gap-1">
             <Button
@@ -223,7 +312,7 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
           {/* HTTPS / Local Aria2 Downloads */}
           <section className="space-y-2">
             <h3 className="text-[11px] font-semibold uppercase tracking-wider text-gray-muted">
-              Direct &amp; Local Downloads ({downloads.length})
+              Active Downloads ({downloads.length})
             </h3>
             {downloads.length === 0 ? (
               <EmptyState
@@ -313,16 +402,30 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
 
           {/* Seedr Torrent Queue */}
           <section className="space-y-2">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider text-gray-muted">
-              Torrent Queue ({torrents.length})
-            </h3>
-            {torrents.length === 0 ? (
-              <p className="text-xs text-gray-muted">No torrent jobs recorded.</p>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-gray-muted">
+                Torrent Queue ({visibleQueueTorrents.length})
+              </h3>
+              {clearableCount > 0 && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={archivingBatch}
+                  onClick={handleBatchClear}
+                  icon={<CheckCheck className="h-3.5 w-3.5" />}
+                  title="Archive all completed and failed downloads"
+                >
+                  Clear Done ({clearableCount})
+                </Button>
+              )}
+            </div>
+            {visibleQueueTorrents.length === 0 ? (
+              <p className="text-xs text-gray-muted">No torrent jobs in queue.</p>
             ) : (
               <div className="space-y-2">
-                {torrents.slice(0, 20).map((t) => {
+                {visibleQueueTorrents.map((t) => {
                   const badge = getTorrentBadge(t.status);
-                  const isTerminal = ['completed', 'failed', 'cancelled'].includes(t.status);
+                  const isTerminal = TERMINAL_STATUSES.has(t.status);
                   const busy = Boolean(busyIds[t.id]);
                   return (
                     <div
@@ -359,8 +462,18 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
                         <p className="text-[11px] text-danger-text break-words">{t.errorMessage}</p>
                       )}
 
-                      {!isTerminal && (
-                        <div className="flex justify-end">
+                      <div className="flex justify-end gap-1.5">
+                        {isTerminal ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            loading={busy}
+                            icon={<Archive className="h-3 w-3" />}
+                            onClick={() => handleArchiveSingle(t.id)}
+                          >
+                            Archive
+                          </Button>
+                        ) : (
                           <Button
                             size="sm"
                             variant="danger"
@@ -370,8 +483,8 @@ export const TransfersDrawer: React.FC<TransfersDrawerProps> = ({
                           >
                             Cancel
                           </Button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   );
                 })}

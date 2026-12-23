@@ -1,6 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { Filter, Loader2, Search } from 'lucide-react';
-import { ProwlarrResultsTable } from '../components/ProwlarrResultsTable';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowDown, ArrowUp, Loader2, Search } from 'lucide-react';
+import {
+  ProwlarrResultsTable,
+  SearchSortField,
+  SortDirection,
+} from '../components/ProwlarrResultsTable';
 import { SubpathSelector } from '../components/SubpathSelector';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
@@ -23,6 +27,39 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
   const [results, setResults] = useState<ProwlarrSearchResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [downloadingIds, setDownloadingIds] = useState<Record<string, boolean>>({});
+  const [copyingIds, setCopyingIds] = useState<Record<string, boolean>>({});
+  const [sortField, setSortField] = useState<SearchSortField>('seeders');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+
+  const handleSortChange = (field: SearchSortField) => {
+    if (sortField === field) {
+      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection(field === 'title' || field === 'indexer' ? 'asc' : 'desc');
+    }
+  };
+
+  const sortedResults = useMemo(() => {
+    if (!results) return null;
+    const copy = [...results];
+    copy.sort((a, b) => {
+      let cmp = 0;
+      if (sortField === 'seeders') {
+        cmp = a.seeders - b.seeders;
+      } else if (sortField === 'sizeBytes') {
+        cmp = a.sizeBytes - b.sizeBytes;
+      } else if (sortField === 'publishDate') {
+        cmp = new Date(a.publishDate).getTime() - new Date(b.publishDate).getTime();
+      } else if (sortField === 'indexer') {
+        cmp = a.indexer.localeCompare(b.indexer);
+      } else {
+        cmp = a.title.localeCompare(b.title);
+      }
+      return sortDirection === 'asc' ? cmp : -cmp;
+    });
+    return copy;
+  }, [results, sortField, sortDirection]);
 
   useEffect(() => {
     api
@@ -64,21 +101,12 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
 
     setDownloadingIds((prev) => ({ ...prev, [item.id]: true }));
     try {
-      if (item.magnetUrl) {
-        await api.submitMagnet({
-          magnetUri: item.magnetUrl,
-          subpath: subpathCheck.normalized,
-          expectedSizeBytes: item.sizeBytes,
-        });
-      } else if (item.downloadUrl) {
-        await api.submitTorrentFromUrl({
-          downloadUrl: item.downloadUrl,
-          subpath: subpathCheck.normalized,
-          expectedSizeBytes: item.sizeBytes,
-        });
-      } else {
-        throw new Error('Result has neither magnetUrl nor downloadUrl');
-      }
+      const { magnetUri } = await api.resolveMagnet(item);
+      await api.submitMagnet({
+        magnetUri,
+        subpath: subpathCheck.normalized,
+        expectedSizeBytes: item.sizeBytes,
+      });
 
       onNotify('success', `Queued "${item.title}" to /${subpathCheck.normalized}`);
       onJobSubmitted();
@@ -89,12 +117,19 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
     }
   };
 
-  const handleCopyMagnet = async (magnetUri: string) => {
+  const handleCopyMagnet = async (item: ProwlarrSearchResult) => {
+    setCopyingIds((prev) => ({ ...prev, [item.id]: true }));
     try {
+      const { magnetUri } = await api.resolveMagnet(item);
       await navigator.clipboard.writeText(magnetUri);
       onNotify('success', 'Magnet URI copied to clipboard');
-    } catch {
-      onNotify('error', 'Could not copy magnet URI to clipboard');
+    } catch (err) {
+      onNotify(
+        'error',
+        err instanceof Error ? err.message : 'Could not resolve or copy magnet URI',
+      );
+    } finally {
+      setCopyingIds((prev) => ({ ...prev, [item.id]: false }));
     }
   };
 
@@ -103,7 +138,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
       <Card padding="sm">
         <form onSubmit={handleSearch} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-            <div className="md:col-span-7">
+            <div className="md:col-span-10">
               <Input
                 label="Search Prowlarr Indexers"
                 value={query}
@@ -111,31 +146,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
                 placeholder="e.g. Dune Part Two 1080p, Ubuntu 24.04..."
                 leftIcon={<Search className="h-3.5 w-3.5" />}
               />
-            </div>
-
-            <div className="md:col-span-3">
-              <label
-                htmlFor="indexer-select"
-                className="block text-[11px] font-medium text-gray-muted mb-1"
-              >
-                Indexer
-              </label>
-              <div className="relative">
-                <Filter className="h-3.5 w-3.5 text-gray-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <select
-                  id="indexer-select"
-                  value={selectedIndexerId}
-                  onChange={(e) => setSelectedIndexerId(e.target.value)}
-                  className="w-full bg-bg-black border border-gray-border rounded py-1.5 pl-8 pr-2.5 text-xs text-white focus:outline-none focus:ring-1 focus:border-white focus:ring-white/30"
-                >
-                  <option value="all">All Indexers ({indexers.length})</option>
-                  {indexers.map((idx) => (
-                    <option key={idx.id} value={String(idx.id)}>
-                      {idx.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </div>
 
             <div className="md:col-span-2">
@@ -148,6 +158,46 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
                 Search
               </Button>
             </div>
+          </div>
+
+          <div
+            role="radiogroup"
+            aria-label="Indexer"
+            className="flex flex-wrap items-center gap-1.5"
+          >
+            <span className="text-[11px] font-medium text-gray-muted mr-1">Indexer:</span>
+            <button
+              type="button"
+              role="radio"
+              aria-checked={selectedIndexerId === 'all'}
+              onClick={() => setSelectedIndexerId('all')}
+              className={`px-2.5 py-0.5 text-xs rounded-full border transition-colors cursor-pointer ${
+                selectedIndexerId === 'all'
+                  ? 'bg-white text-bg-black border-white font-semibold'
+                  : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
+              }`}
+            >
+              All
+            </button>
+            {indexers.map((idx) => {
+              const isSelected = selectedIndexerId === String(idx.id);
+              return (
+                <button
+                  key={idx.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => setSelectedIndexerId(String(idx.id))}
+                  className={`px-2.5 py-0.5 text-xs rounded-full border transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-white text-bg-black border-white font-semibold'
+                      : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
+                  }`}
+                >
+                  {idx.name}
+                </button>
+              );
+            })}
           </div>
 
           <div className="pt-2.5 border-t border-gray-border">
@@ -171,16 +221,55 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
         />
       )}
 
-      {!searching && results !== null && (
+      {!searching && sortedResults !== null && (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-gray-muted px-0.5">
-            <span>{results.length} result(s)</span>
-            <span>Seedr limit: 5.0 GB</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-muted px-0.5">
+            <span>
+              {sortedResults.length} result(s) · Seedr limit: 5.0 GB
+            </span>
+            <div className="flex flex-wrap items-center gap-1">
+              <span className="mr-1">Sort:</span>
+              {(
+                [
+                  { key: 'seeders', label: 'Seeders' },
+                  { key: 'sizeBytes', label: 'Size' },
+                  { key: 'publishDate', label: 'Date' },
+                  { key: 'title', label: 'Title' },
+                  { key: 'indexer', label: 'Indexer' },
+                ] as Array<{ key: SearchSortField; label: string }>
+              ).map((opt) => {
+                const active = sortField === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() => handleSortChange(opt.key)}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-white text-bg-black border-white font-semibold'
+                        : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    {active &&
+                      (sortDirection === 'asc' ? (
+                        <ArrowUp className="h-3 w-3" />
+                      ) : (
+                        <ArrowDown className="h-3 w-3" />
+                      ))}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <ProwlarrResultsTable
-            results={results}
+            results={sortedResults}
             downloadingIds={downloadingIds}
+            copyingIds={copyingIds}
             disabledDownloadReason={!subpathCheck.valid ? subpathCheck.error : undefined}
+            sortField={sortField}
+            sortDirection={sortDirection}
+            onSortChange={handleSortChange}
             onDownload={handleDownload}
             onCopyMagnet={handleCopyMagnet}
           />

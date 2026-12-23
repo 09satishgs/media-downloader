@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/api/app';
 import { DownloadManagerClient } from '../src/clients/DownloadManagerClient';
 import { ProwlarrClient, SEEDR_LIMIT_BYTES } from '../src/clients/ProwlarrClient';
+import { HttpError } from '../src/utils/errors';
 import { normalizeSubpath } from '../src/utils/subpath';
 
 describe('normalizeSubpath', () => {
@@ -59,6 +60,91 @@ describe('ProwlarrClient.normalizeSearchItem', () => {
 
 describe('API routes', () => {
   function makeTestApp() {
+    const mockTorrents = [
+      {
+        id: 'tor-active',
+        sourceType: 'magnet' as const,
+        magnetUri: 'magnet:?xt=urn:btih:active',
+        name: 'Active Torrent',
+        subpath: 'movies',
+        expectedSizeBytes: 1000,
+        resolvedSizeBytes: 1000,
+        status: 'seedr_downloading',
+        progressPercent: 50,
+        seedrDownloadSpeedBytesPerSec: 100,
+        errorMessage: null,
+        createdAt: '2026-12-20T10:00:00Z',
+        updatedAt: '2026-12-20T10:01:00Z',
+      },
+      {
+        id: 'tor-done',
+        sourceType: 'magnet' as const,
+        magnetUri: 'magnet:?xt=urn:btih:done',
+        name: 'Done Torrent',
+        subpath: 'movies',
+        expectedSizeBytes: 2000,
+        resolvedSizeBytes: 2000,
+        status: 'completed',
+        progressPercent: 100,
+        seedrDownloadSpeedBytesPerSec: 0,
+        errorMessage: null,
+        createdAt: '2026-12-19T10:00:00Z',
+        updatedAt: '2026-12-19T10:05:00Z',
+      },
+      {
+        id: 'tor-fail',
+        sourceType: 'magnet' as const,
+        magnetUri: 'magnet:?xt=urn:btih:fail',
+        name: 'Failed Torrent',
+        subpath: 'tv',
+        expectedSizeBytes: 3000,
+        resolvedSizeBytes: null,
+        status: 'failed',
+        progressPercent: 10,
+        seedrDownloadSpeedBytesPerSec: 0,
+        errorMessage: 'Seedr timeout',
+        createdAt: '2026-12-18T10:00:00Z',
+        updatedAt: '2026-12-18T10:02:00Z',
+      },
+    ];
+
+    const mockDownloads = [
+      {
+        id: 'job-1',
+        torrentId: null,
+        type: 'https' as const,
+        url: 'https://example.com/file.mkv',
+        filename: 'file.mkv',
+        subpath: 'movies',
+        status: 'active',
+        totalBytes: 5000,
+        completedBytes: 1000,
+        downloadSpeedBytesPerSec: 200,
+        activeConnections: 4,
+        etaSeconds: 20,
+        errorMessage: null,
+        createdAt: '2026-12-20T11:00:00Z',
+        updatedAt: '2026-12-20T11:01:00Z',
+      },
+      {
+        id: 'job-child',
+        torrentId: 'tor-done',
+        type: 'torrent_file' as const,
+        url: 'https://seedr.cc/file.mkv',
+        filename: 'Done Torrent.mkv',
+        subpath: 'movies',
+        status: 'completed',
+        totalBytes: 2000,
+        completedBytes: 2000,
+        downloadSpeedBytesPerSec: 0,
+        activeConnections: 0,
+        etaSeconds: 0,
+        errorMessage: null,
+        createdAt: '2026-12-19T10:02:00Z',
+        updatedAt: '2026-12-19T10:05:00Z',
+      },
+    ];
+
     const prowlarrClient = {
       checkHealth: vi.fn().mockResolvedValue({ reachable: true }),
       getIndexers: vi.fn().mockResolvedValue([{ id: 1, name: '1337x', categories: [] }]),
@@ -89,13 +175,24 @@ describe('API routes', () => {
 
     const downloadManagerClient = {
       checkHealth: vi.fn().mockResolvedValue({ reachable: true }),
-      submitHttpsDownload: vi.fn().mockResolvedValue({ id: 'job-1', status: 'queued' }),
-      submitMagnet: vi.fn().mockResolvedValue({ id: 'tor-1', status: 'queued' }),
-      submitTorrentFile: vi.fn().mockResolvedValue({ id: 'tor-2', status: 'queued' }),
-      getActiveDownloads: vi.fn().mockResolvedValue([{ id: 'job-1', status: 'active' }]),
-      getTorrents: vi.fn().mockResolvedValue([{ id: 'tor-1', status: 'seedr_downloading' }]),
+      submitHttpsDownload: vi.fn().mockResolvedValue({ id: 'job-new', status: 'queued' }),
+      submitMagnet: vi.fn().mockResolvedValue({ id: 'tor-new', status: 'queued' }),
+      submitTorrentFile: vi.fn().mockResolvedValue({ id: 'tor-new-file', status: 'queued' }),
+      getActiveDownloads: vi.fn().mockResolvedValue([mockDownloads[0]]),
+      getDownloads: vi.fn().mockResolvedValue(mockDownloads),
+      getDownload: vi.fn().mockImplementation(async (id: string) => {
+        const found = mockDownloads.find((d) => d.id === id);
+        if (!found) throw new HttpError(404, 'NOT_FOUND', 'Not found');
+        return found;
+      }),
+      getTorrents: vi.fn().mockResolvedValue(mockTorrents),
+      getTorrent: vi.fn().mockImplementation(async (id: string) => {
+        const found = mockTorrents.find((t) => t.id === id);
+        if (!found) throw new HttpError(404, 'NOT_FOUND', 'Not found');
+        return found;
+      }),
       controlDownload: vi.fn().mockResolvedValue({ id: 'job-1', status: 'paused' }),
-      cancelTorrent: vi.fn().mockResolvedValue({ id: 'tor-1', status: 'cancelled' }),
+      cancelTorrent: vi.fn().mockResolvedValue({ id: 'tor-active', status: 'cancelled' }),
       pipeProgressStream: vi.fn(),
     } as unknown as DownloadManagerClient;
 
@@ -164,7 +261,7 @@ describe('API routes', () => {
     const active = await request(app).get('/api/transfers/active');
     expect(active.status).toBe(200);
     expect(active.body.data.activeDownloads).toHaveLength(1);
-    expect(active.body.data.torrents).toHaveLength(1);
+    expect(active.body.data.torrents).toHaveLength(3);
 
     const pause = await request(app).post('/api/transfers/job-1/pause');
     expect(pause.status).toBe(200);
@@ -172,5 +269,50 @@ describe('API routes', () => {
 
     const badAction = await request(app).post('/api/transfers/job-1/explode');
     expect(badAction.status).toBe(400);
+  });
+
+  it('supports archiving single and batch transfers, filtering active, history, and retry', async () => {
+    const { app, downloadManagerClient } = makeTestApp();
+
+    // Reject archiving an active (non-terminal) torrent
+    const activeArchive = await request(app).post('/api/transfers/tor-active/archive');
+    expect(activeArchive.status).toBe(409);
+
+    // Archive a single completed torrent
+    const singleArchive = await request(app).post('/api/transfers/tor-done/archive');
+    expect(singleArchive.status).toBe(200);
+    expect(singleArchive.body.data.archived).toBe(true);
+
+    // Batch archive remaining completed/failed (tor-fail)
+    const batchRes = await request(app).post('/api/transfers/archive-batch').send({});
+    expect(batchRes.status).toBe(200);
+    expect(batchRes.body.data.archivedCount).toBe(1);
+    expect(batchRes.body.data.archivedIds).toEqual(['tor-fail']);
+
+    // Active transfers should now exclude archived torrents
+    const activeAfter = await request(app).get('/api/transfers/active');
+    expect(activeAfter.status).toBe(200);
+    expect(activeAfter.body.data.torrents.map((t: { id: string }) => t.id)).toEqual([
+      'tor-active',
+    ]);
+
+    // History should include all torrents + standalone HTTPS (excluding child job-child)
+    const historyRes = await request(app).get('/api/transfers/history');
+    expect(historyRes.status).toBe(200);
+    const historyIds = historyRes.body.data.map((h: { id: string }) => h.id);
+    expect(historyIds).not.toContain('job-child');
+    expect(historyIds).toEqual(['job-1', 'tor-active', 'tor-done', 'tor-fail']);
+
+    const archivedItem = historyRes.body.data.find((h: { id: string }) => h.id === 'tor-fail');
+    expect(archivedItem.archived).toBe(true);
+
+    // Retry from history re-submits the magnet as a fresh download
+    const retryRes = await request(app).post('/api/transfers/tor-fail/retry');
+    expect(retryRes.status).toBe(201);
+    expect(downloadManagerClient.submitMagnet).toHaveBeenCalledWith({
+      magnetUri: 'magnet:?xt=urn:btih:fail',
+      subpath: 'tv',
+      expectedSizeBytes: 3000,
+    });
   });
 });

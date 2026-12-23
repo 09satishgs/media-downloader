@@ -1,6 +1,16 @@
 import { NextFunction, Request, Response, Router } from 'express';
+import { z } from 'zod';
 import { ProwlarrClient } from '../../clients/ProwlarrClient';
+import { MagnetExtractorRegistry } from '../../services/magnetExtractors/MagnetExtractorRegistry';
 import { HttpError } from '../../utils/errors';
+
+const resolveMagnetSchema = z
+  .object({
+    indexer: z.string().min(1),
+    title: z.string().nullable().optional(),
+    raw: z.record(z.unknown()),
+  })
+  .passthrough();
 
 function parseNumberList(raw: unknown): number[] | undefined {
   if (typeof raw !== 'string' || !raw.trim()) {
@@ -13,7 +23,12 @@ function parseNumberList(raw: unknown): number[] | undefined {
   return nums.length > 0 ? nums : undefined;
 }
 
-export function createProwlarrRouter(prowlarrClient: ProwlarrClient): Router {
+export function createProwlarrRouter(
+  prowlarrClient: ProwlarrClient,
+  magnetExtractorRegistry: MagnetExtractorRegistry = MagnetExtractorRegistry.createDefault(
+    prowlarrClient,
+  ),
+): Router {
   const router = Router();
 
   router.get('/prowlarr/indexers', async (_req: Request, res: Response, next: NextFunction) => {
@@ -41,6 +56,19 @@ export function createProwlarrRouter(prowlarrClient: ProwlarrClient): Router {
       next(err);
     }
   });
+
+  router.post(
+    '/prowlarr/resolve-magnet',
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const body = resolveMagnetSchema.parse(req.body);
+        const resolved = await magnetExtractorRegistry.resolveMagnet(body);
+        res.json({ data: resolved });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   router.get('/prowlarr/torrent-file', async (req: Request, res: Response, next: NextFunction) => {
     try {
