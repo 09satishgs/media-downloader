@@ -3,6 +3,7 @@ import { HttpError } from '../../utils/errors';
 import { LimetorrentsMagnetExtractor } from './LimetorrentsMagnetExtractor';
 import { NyaaMagnetExtractor } from './NyaaMagnetExtractor';
 import { TorrentFileMagnetExtractor } from './TorrentFileMagnetExtractor';
+import { YtsMagnetExtractor } from './YtsMagnetExtractor';
 import { IMagnetExtractor, MagnetExtractInput } from './types';
 
 export interface ResolvedMagnetResult {
@@ -21,6 +22,7 @@ export class MagnetExtractorRegistry {
     return new MagnetExtractorRegistry([
       new NyaaMagnetExtractor(),
       new LimetorrentsMagnetExtractor(prowlarrClient),
+      new YtsMagnetExtractor(prowlarrClient),
       new TorrentFileMagnetExtractor(prowlarrClient),
     ]);
   }

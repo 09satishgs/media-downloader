@@ -90,6 +90,33 @@ describe('Per-indexer MagnetExtractorRegistry (using raw Prowlarr payload)', () 
     );
   });
 
+  it('routes YTS to YtsMagnetExtractor fetching raw.downloadUrl .torrent and converting to magnet', async () => {
+    const { buffer, expectedHash } = makeSampleTorrent();
+    const prowlarrClient = {
+      fetchTorrentFile: vi.fn().mockResolvedValue({
+        kind: 'torrent',
+        buffer,
+        filename: 'Sample.mkv.torrent',
+        contentType: 'application/x-bittorrent',
+      }),
+    } as unknown as ProwlarrClient;
+
+    const registry = MagnetExtractorRegistry.createDefault(prowlarrClient);
+    const res = await registry.resolveMagnet({
+      indexer: 'YTS',
+      title: 'Sample.mkv',
+      raw: {
+        downloadUrl: 'http://gluetun:9696/4/download?apikey=yts123',
+      },
+    });
+
+    expect(res.extractor).toBe('yts');
+    expect(res.magnetUri).toContain(`urn%3Abtih%3A${expectedHash}`);
+    expect(prowlarrClient.fetchTorrentFile).toHaveBeenCalledWith(
+      'http://gluetun:9696/4/download?apikey=yts123',
+    );
+  });
+
   it('routes .torrent-based indexers to TorrentFileMagnetExtractor and computes magnet from raw.downloadUrl', async () => {
     const { buffer, expectedHash } = makeSampleTorrent();
     const prowlarrClient = {
