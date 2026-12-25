@@ -19,6 +19,8 @@
   --color-warning: #fbbf24;
   --color-warning-bg: #451a03;
   --color-warning-border: #b45309;
+  --color-accent: #2563eb;
+  --color-accent-hover: #3b82f6;
 }
 
 @layer base {

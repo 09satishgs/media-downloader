@@ -1,12 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Loader2, Search } from 'lucide-react';
-import {
-  ProwlarrResultsTable,
-  SearchSortField,
-  SortDirection,
-} from '../components/ProwlarrResultsTable';
+import { ArrowDown, ArrowRight, ArrowUp, Loader2, Search } from 'lucide-react';
+import { ProwlarrResultsTable, SearchSortField, SortDirection } from '../components/ProwlarrResultsTable';
 import { SubpathSelector } from '../components/SubpathSelector';
-import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Input } from '../components/ui/Input';
@@ -134,74 +129,91 @@ export const SearchPage: React.FC<SearchPageProps> = ({ onNotify, onJobSubmitted
   };
 
   return (
-    <div className="w-full space-y-3">
-      <Card padding="sm">
-        <form onSubmit={handleSearch} className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-            <div className="md:col-span-10">
-              <Input
-                label="Search Prowlarr Indexers"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="e.g. Dune Part Two 1080p, Ubuntu 24.04..."
-                leftIcon={<Search className="h-3.5 w-3.5" />}
-              />
-            </div>
+    <div className="w-full space-y-4">
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-base font-bold text-white tracking-tight">Search Indexers</h1>
+      </div>
 
-            <div className="md:col-span-2">
-              <Button
-                type="submit"
-                loading={searching}
-                className="w-full"
-                icon={<Search className="h-3.5 w-3.5" />}
-              >
-                Search
-              </Button>
-            </div>
-          </div>
+      <Card padding="md">
+        <form onSubmit={handleSearch} className="flex flex-col md:flex-row items-stretch gap-4">
+          {/* Left column (2x width): Circular search box on top, Indexer radio pills below */}
+          <div className="md:flex-[2] min-w-0 space-y-3">
+            <Input
+              label="Search Query"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search Prowlarr indexers (e.g. Dune Part Two 1080p)..."
+              inputSize="lg"
+              pill
+              leftIcon={<Search className="h-4 w-4" />}
+            />
 
-          <div
-            role="radiogroup"
-            aria-label="Indexer"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            <span className="text-[11px] font-medium text-gray-muted mr-1">Indexer:</span>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={selectedIndexerId === 'all'}
-              onClick={() => setSelectedIndexerId('all')}
-              className={`px-2.5 py-0.5 text-xs rounded-full border transition-colors cursor-pointer ${
-                selectedIndexerId === 'all'
-                  ? 'bg-white text-bg-black border-white font-semibold'
-                  : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
-              }`}
+            <div
+              role="radiogroup"
+              aria-label="Indexer"
+              className="flex flex-wrap items-center gap-2"
             >
-              All
-            </button>
-            {indexers.map((idx) => {
-              const isSelected = selectedIndexerId === String(idx.id);
-              return (
-                <button
-                  key={idx.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  onClick={() => setSelectedIndexerId(String(idx.id))}
-                  className={`px-2.5 py-0.5 text-xs rounded-full border transition-colors cursor-pointer ${
-                    isSelected
-                      ? 'bg-white text-bg-black border-white font-semibold'
-                      : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
-                  }`}
-                >
-                  {idx.name}
-                </button>
-              );
-            })}
+              <button
+                type="button"
+                role="radio"
+                aria-checked={selectedIndexerId === 'all'}
+                onClick={() => setSelectedIndexerId('all')}
+                className={`px-3.5 py-1.5 text-xs rounded-full border transition-colors cursor-pointer ${
+                  selectedIndexerId === 'all'
+                    ? 'bg-white text-bg-black border-white font-semibold'
+                    : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
+                }`}
+              >
+                All
+              </button>
+              {indexers.map((idx) => {
+                const isSelected = selectedIndexerId === String(idx.id);
+                return (
+                  <button
+                    key={idx.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setSelectedIndexerId(String(idx.id))}
+                    className={`px-3.5 py-1.5 text-xs rounded-full border transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-white text-bg-black border-white font-semibold'
+                        : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
+                    }`}
+                  >
+                    {idx.name}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="pt-2.5 border-t border-gray-border">
-            <SubpathSelector value={subpath} onChange={setSubpath} />
+          {/* Middle column (1x width): Folder path input on top, square-ish suggestion pills below */}
+          <div className="md:flex-[1] min-w-0 md:border-l md:border-gray-border md:pl-4">
+            <SubpathSelector
+              value={subpath}
+              onChange={setSubpath}
+              label="Destination Folder"
+              pillsPosition="bottom"
+              inputSize="lg"
+            />
+          </div>
+
+          {/* Right column: Compact round blue right-arrow search button, vertically centered */}
+          <div className="shrink-0 flex items-center justify-end md:justify-center">
+            <button
+              type="submit"
+              disabled={searching}
+              aria-label="Search indexers"
+              title="Search"
+              className="h-11 w-11 rounded-full bg-accent hover:bg-accent-hover text-white flex items-center justify-center shadow-lg transition-colors focus:outline-none focus:ring-2 focus:ring-white/40 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            >
+              {searching ? (
+                <Loader2 className="h-5 w-5 animate-spin" />
+              ) : (
+                <ArrowRight className="h-5 w-5" />
+              )}
+            </button>
           </div>
         </form>
       </Card>

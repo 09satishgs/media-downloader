@@ -23,8 +23,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'px-2.5 py-1 text-xs gap-1.5 rounded',
-  md: 'px-3 py-1.5 text-xs gap-1.5 rounded',
+  sm: 'px-3 py-1.5 text-xs gap-1.5 rounded',
+  md: 'px-4 py-2 text-[13px] gap-2 rounded',
 };
 
 export const Button: React.FC<ButtonProps> = ({

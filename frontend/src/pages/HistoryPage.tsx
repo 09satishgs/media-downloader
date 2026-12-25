@@ -154,16 +154,42 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onNotify, onJobSubmitt
   ];
 
   return (
-    <div className="w-full space-y-3">
-      <Card padding="sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1">
+    <div className="w-full space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-base font-bold text-white tracking-tight">Download History</h1>
+        <div className="flex items-center gap-2">
+          {unarchivedClearableCount > 0 && (
+            <Button
+              size="md"
+              variant="secondary"
+              loading={archivingBatch}
+              onClick={handleBatchClear}
+              icon={<CheckCheck className="h-4 w-4" />}
+            >
+              Archive Done ({unarchivedClearableCount})
+            </Button>
+          )}
+          <Button
+            size="md"
+            variant="secondary"
+            loading={loading}
+            onClick={loadHistory}
+            icon={<RefreshCw className="h-4 w-4" />}
+          >
+            Refresh
+          </Button>
+        </div>
+      </div>
+
+      <Card padding="md">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1.5">
             {filters.map((f) => (
               <button
                 key={f.key}
                 type="button"
                 onClick={() => setFilterMode(f.key)}
-                className={`px-2.5 py-1 text-xs font-medium rounded border transition-colors cursor-pointer ${
+                className={`px-3 py-1 text-xs font-medium rounded border transition-colors cursor-pointer ${
                   filterMode === f.key
                     ? 'bg-white text-bg-black border-white font-semibold'
                     : 'bg-slate-surface border-gray-border text-gray-muted hover:bg-gray-hover hover:text-white'
@@ -174,37 +200,13 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onNotify, onJobSubmitt
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 flex-1 justify-end min-w-[240px]">
-            <div className="w-full sm:w-64">
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Filter history by name or subpath..."
-                leftIcon={<Search className="h-3.5 w-3.5" />}
-              />
-            </div>
-
-            {unarchivedClearableCount > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={archivingBatch}
-                onClick={handleBatchClear}
-                icon={<CheckCheck className="h-3.5 w-3.5" />}
-              >
-                Archive Done ({unarchivedClearableCount})
-              </Button>
-            )}
-
-            <Button
-              size="sm"
-              variant="secondary"
-              loading={loading}
-              onClick={loadHistory}
-              icon={<RefreshCw className="h-3.5 w-3.5" />}
-            >
-              Refresh
-            </Button>
+          <div className="w-full sm:w-72">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filter history by name or subpath..."
+              leftIcon={<Search className="h-3.5 w-3.5" />}
+            />
           </div>
         </div>
       </Card>
@@ -225,13 +227,13 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onNotify, onJobSubmitt
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-gray-border bg-slate-surface text-[11px] font-semibold uppercase tracking-wider text-gray-muted">
-                <th className="py-2 px-3 w-full">Name</th>
-                <th className="py-2 px-2.5 whitespace-nowrap">Source</th>
-                <th className="py-2 px-2.5 whitespace-nowrap">Subpath</th>
-                <th className="py-2 px-2.5 whitespace-nowrap">Size</th>
-                <th className="py-2 px-2.5 whitespace-nowrap">Status</th>
-                <th className="py-2 px-2.5 whitespace-nowrap">Date</th>
-                <th className="py-2 px-3 text-right whitespace-nowrap">Actions</th>
+                <th className="py-2.5 px-4 w-full">Name</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Source</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Subpath</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Size</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Status</th>
+                <th className="py-2.5 px-3 whitespace-nowrap">Date</th>
+                <th className="py-2.5 px-4 text-right whitespace-nowrap">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-border/60 text-xs">
@@ -245,7 +247,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onNotify, onJobSubmitt
 
                 return (
                   <tr key={item.id} className="hover:bg-gray-hover transition-colors">
-                    <td className="py-2 px-3">
+                    <td className="py-2.5 px-4">
                       <p className="font-medium text-white line-clamp-2 break-words" title={item.name}>
                         {item.name}
                       </p>
@@ -256,19 +258,19 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onNotify, onJobSubmitt
                       )}
                     </td>
 
-                    <td className="py-2 px-2.5 whitespace-nowrap">
+                    <td className="py-2.5 px-3 whitespace-nowrap">
                       <Badge variant="neutral">{getSourceLabel(item.sourceType)}</Badge>
                     </td>
 
-                    <td className="py-2 px-2.5 whitespace-nowrap font-mono text-[11px] text-gray-muted">
+                    <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] text-gray-muted">
                       /{item.subpath || ''}
                     </td>
 
-                    <td className="py-2 px-2.5 whitespace-nowrap font-mono text-[11px] text-white">
+                    <td className="py-2.5 px-3 whitespace-nowrap font-mono text-[11px] text-white">
                       {formatBytes(item.sizeBytes)}
                     </td>
 
-                    <td className="py-2 px-2.5 whitespace-nowrap">
+                    <td className="py-2.5 px-3 whitespace-nowrap">
                       <div className="flex items-center gap-1">
                         <Badge variant={getStatusBadgeVariant(item.status)}>
                           {item.status}
@@ -277,11 +279,11 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({ onNotify, onJobSubmitt
                       </div>
                     </td>
 
-                    <td className="py-2 px-2.5 whitespace-nowrap text-[11px] text-gray-muted">
+                    <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-gray-muted">
                       {formatDate(item.createdAt)}
                     </td>
 
-                    <td className="py-2 px-3 whitespace-nowrap text-right">
+                    <td className="py-2.5 px-4 whitespace-nowrap text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {canRetry && (
                           <Button

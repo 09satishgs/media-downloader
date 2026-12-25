@@ -114,8 +114,10 @@ export const DirectDownloadPage: React.FC<DirectDownloadPageProps> = ({
   };
 
   return (
-    <div className="w-full space-y-3">
-      <div className="flex gap-1 p-1 bg-slate-dark border border-gray-border rounded w-fit">
+    <div className="w-full space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-base font-bold text-white tracking-tight">Direct Download</h1>
+        <div className="flex gap-1 p-1 bg-slate-dark border border-gray-border rounded w-fit">
         <button
           type="button"
           onClick={() => setActiveTab('url')}
@@ -140,11 +142,12 @@ export const DirectDownloadPage: React.FC<DirectDownloadPageProps> = ({
           <FileUp className="h-3.5 w-3.5" />
           .torrent File
         </button>
+        </div>
       </div>
 
-      <Card padding="sm">
+      <Card padding="md">
         {activeTab === 'url' ? (
-          <form onSubmit={handleSubmitUri} className="space-y-3">
+          <form onSubmit={handleSubmitUri} className="space-y-4">
             <Input
               label="HTTP / HTTPS URL or Magnet URI"
               value={uri}
@@ -170,7 +173,7 @@ export const DirectDownloadPage: React.FC<DirectDownloadPageProps> = ({
               />
             )}
 
-            <div className="pt-2.5 border-t border-gray-border">
+            <div className="pt-3 border-t border-gray-border">
               <SubpathSelector value={subpath} onChange={setSubpath} />
             </div>
 
@@ -186,7 +189,7 @@ export const DirectDownloadPage: React.FC<DirectDownloadPageProps> = ({
             </div>
           </form>
         ) : (
-          <form onSubmit={handleSubmitFile} className="space-y-3">
+          <form onSubmit={handleSubmitFile} className="space-y-4">
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -231,7 +234,7 @@ export const DirectDownloadPage: React.FC<DirectDownloadPageProps> = ({
               )}
             </div>
 
-            <div className="pt-2.5 border-t border-gray-border">
+            <div className="pt-3 border-t border-gray-border">
               <SubpathSelector value={subpath} onChange={setSubpath} />
             </div>
 

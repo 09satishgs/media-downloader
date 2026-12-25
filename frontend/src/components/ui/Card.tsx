@@ -8,9 +8,9 @@ export interface CardProps {
 
 const PADDING_CLASSES = {
   none: '',
-  sm: 'p-2.5',
-  md: 'p-3.5',
-  lg: 'p-4',
+  sm: 'p-3.5',
+  md: 'p-4',
+  lg: 'p-5',
 };
 
 export const Card: React.FC<CardProps> = ({

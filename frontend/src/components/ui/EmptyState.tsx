@@ -14,7 +14,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   action,
 }) => {
   return (
-    <div className="flex flex-col items-center justify-center text-center py-8 px-3 border border-dashed border-gray-border rounded-md bg-slate-dark">
+    <div className="flex flex-col items-center justify-center text-center py-6 px-4 border border-dashed border-gray-border rounded-md bg-slate-dark">
       <div className="p-2.5 rounded-full bg-slate-surface text-gray-muted mb-2">{icon}</div>
       <h3 className="text-xs font-semibold text-white">{title}</h3>
       {description && <p className="mt-1 text-[11px] text-gray-muted max-w-md">{description}</p>}
