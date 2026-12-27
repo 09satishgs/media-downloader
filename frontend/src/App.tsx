@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Activity, History, Link2, Search } from 'lucide-react';
+import { Activity, ArrowLeftRight, History, Link2, Search } from 'lucide-react';
 import { TransfersDrawer } from './components/TransfersDrawer';
 import { ToastContainer, ToastItem, ToastType } from './components/ui/Toast';
 import { DirectDownloadPage } from './pages/DirectDownloadPage';
@@ -89,6 +89,15 @@ export const App: React.FC = () => {
           <HistoryPage onNotify={notify} onJobSubmitted={() => setDrawerOpen(true)} />
         )}
       </main>
+
+      <a
+        href={`${window.location.protocol}//${window.location.hostname}/`}
+        aria-label="Switch App (Dashboard)"
+        title="Switch App (Dashboard)"
+        className="fixed bottom-5 left-5 z-30 h-12 w-12 rounded-full bg-white text-bg-black hover:bg-white-hover active:scale-95 border border-gray-border shadow-2xl flex items-center justify-center transition-all cursor-pointer"
+      >
+        <ArrowLeftRight className="h-5 w-5" />
+      </a>
 
       <button
         type="button"
