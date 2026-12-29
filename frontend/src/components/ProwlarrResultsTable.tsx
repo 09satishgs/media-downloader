@@ -62,7 +62,7 @@ export const ProwlarrResultsTable: React.FC<ProwlarrResultsTableProps> = ({
           <Card
             key={item.id}
             padding="md"
-            className="flex flex-col justify-between gap-3 hover:border-gray-muted/70 transition-colors"
+            className="min-w-0 flex flex-col justify-between gap-3 hover:border-gray-muted/70 transition-colors"
           >
             <div className="space-y-2.5">
               {/* Card Header: Numbering + Indexer + External Link */}
