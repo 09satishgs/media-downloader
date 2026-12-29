@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/api/app';
@@ -197,5 +200,60 @@ describe('POST /api/prowlarr/resolve-magnet', () => {
     expect(errRes.status).toBe(422);
     expect(errRes.body.error.code).toBe('INDEXER_NOT_CONFIGURED');
     expect(errRes.body.error.message).toContain('not configured with the system');
+  });
+});
+
+describe('DefaultMagnetExtractor & verifiedIndexers config fallback', () => {
+  it('uses DefaultMagnetExtractor when indexerId is in verifiedIndexers config file and throws otherwise', async () => {
+    const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'md-verified-'));
+    const configPath = path.join(tmpDir, 'verifiedIndexers.json');
+    await fs.writeFile(configPath, JSON.stringify([42, 99]), 'utf8');
+
+    try {
+      const { buffer, expectedHash } = makeSampleTorrent();
+      const prowlarrClient = {
+        fetchTorrentFile: vi.fn().mockResolvedValue({
+          kind: 'torrent',
+          buffer,
+          filename: 'Sample.mkv.torrent',
+          contentType: 'application/x-bittorrent',
+        }),
+      } as unknown as ProwlarrClient;
+
+      const registry = MagnetExtractorRegistry.createDefault(prowlarrClient, {
+        verifiedIndexersConfigPath: configPath,
+      });
+
+      const okRes = await registry.resolveMagnet({
+        indexer: 'CustomVerifiedIndexer',
+        title: 'Sample.mkv',
+        raw: {
+          indexerId: 42,
+          downloadUrl: 'http://gluetun:9696/42/download?apikey=abc',
+        },
+      });
+
+      expect(okRes.extractor).toBe('default');
+      expect(okRes.magnetUri).toContain(`urn%3Abtih%3A${expectedHash}`);
+      expect(prowlarrClient.fetchTorrentFile).toHaveBeenCalledWith(
+        'http://gluetun:9696/42/download?apikey=abc',
+      );
+
+      await expect(
+        registry.resolveMagnet({
+          indexer: 'UnverifiedIndexer',
+          title: 'Sample.mkv',
+          raw: {
+            indexerId: 777,
+            downloadUrl: 'http://gluetun:9696/777/download?apikey=abc',
+          },
+        }),
+      ).rejects.toMatchObject({
+        statusCode: 422,
+        code: 'INDEXER_NOT_CONFIGURED',
+      });
+    } finally {
+      await fs.rm(tmpDir, { recursive: true, force: true });
+    }
   });
 });

@@ -1,5 +1,6 @@
 export interface MagnetExtractInput {
   indexer: string;
+  indexerId?: number | string | null;
   title?: string | null;
   raw: Record<string, unknown>;
 }
